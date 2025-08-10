@@ -1,0 +1,25 @@
+# Update package lists
+sudo apt update
+
+# Install FastQC
+sudo apt install fastqc
+
+# Run FastQC on a single file
+fastqc your_sample.fastq.gz
+
+# Run FastQC on all fastq.gz files in current folder
+fastqc *.fastq.gz
+
+# Install fastp (may install older version)
+sudo apt install fastp
+
+# Alternatively, install latest fastp binary
+wget https://github.com/OpenGene/fastp/releases/latest/download/fastp
+chmod +x fastp
+sudo mv fastp /usr/local/bin/
+
+# Check fastp version
+fastp --version
+
+# Run fastp for paired-end trimming and quality control
+fastp -i input_R1.fastq.gz -I input_R2.fastq.gz -o output_R1_trimmed.fastq.gz -O output_R2_trimmed.fastq.gz -h report.html -j report.json

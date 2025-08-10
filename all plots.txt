@@ -1,0 +1,162 @@
+library(DESeq2)
+library(ggplot2)
+library(pheatmap)
+library(WGCNA)
+library(clusterProfiler)
+library(org.Hs.eg.db) # به جای org.Sm.eg.db که موجود نیست، فقط اگر لازم شد تعویض کن
+library(enrichplot)
+
+# فولدر ذخیره نمودارها
+output_folder <- file.path(Sys.getenv("USERPROFILE"), "Desktop", "article plots")
+if(!dir.exists(output_folder)) dir.create(output_folder, recursive = TRUE)
+
+# بارگذاری داده شمارش (مسیر خود را تنظیم کن)
+counts_file <- "C:/R/Smutans_RNAseq/counts/counts_futurecounts.txt"
+counts_raw <- read.delim(counts_file, skip=1, header=TRUE, check.names=FALSE)
+
+# آماده سازی ماتریس شمارش
+countMat <- counts_raw[,7:ncol(counts_raw)]
+rownames(countMat) <- counts_raw$Geneid
+countMat_num <- apply(countMat, 2, function(x) as.numeric(as.character(x)))
+rownames(countMat_num) <- rownames(countMat)
+
+# ساخت جدول نمونه (نام نمونه‌ها بر اساس ستون‌های countMat)
+sample_names <- colnames(countMat_num)
+condition <- c(rep("Planktonic", 7), rep("Biofilm", 7)) # طبق تعداد و شرایط خودت اصلاح کن
+
+colData <- data.frame(row.names=sample_names, condition=condition)
+
+# ساخت DESeqDataSet
+dds <- DESeqDataSetFromMatrix(countData = round(countMat_num),
+                              colData = colData,
+                              design = ~ condition)
+
+# پیش‌پردازش: حذف ژن‌هایی که همه صفر هستند
+dds <- dds[rowSums(counts(dds)) > 0,]
+
+# اجرای تحلیل دیفرانسیال
+dds <- DESeq(dds)
+
+# استخراج نتایج
+res <- results(dds, alpha=0.05)
+res <- lfcShrink(dds, coef=2, res=res)  # shrink log2 fold change
+
+# ذخیره نتایج
+write.csv(as.data.frame(res), file=file.path(output_folder, "DESeq2_results.csv"))
+
+# MA-Plot (شکل 2)
+png(filename=file.path(output_folder, "Figure_2_MAplot.png"), width=800, height=600)
+plotMA(res, main="Figure 2: MA plot", ylim=c(-5,5))
+dev.off()
+
+# ولکانوی (شکل 3)
+res_df <- as.data.frame(res)
+res_df$significant <- ifelse(res_df$padj < 0.05 & abs(res_df$log2FoldChange) > 1, "Yes", "No")
+
+png(filename=file.path(output_folder, "Figure_3_Volcano.png"), width=900, height=700)
+ggplot(res_df, aes(x=log2FoldChange, y=-log10(padj), color=significant)) +
+  geom_point(alpha=0.6, size=1.5) +
+  scale_color_manual(values=c("grey", "red")) +
+  xlim(c(-10, 10)) +
+  ylim(c(0, 15)) +
+  theme_minimal() +
+  labs(title="Figure 3: Volcano plot", x="log2 Fold Change", y="-log10 FDR") +
+  theme(legend.position = "bottom")
+dev.off()
+
+# استخراج ژن‌های با بیان دیفرانسیال (DEGs)
+deg_genes <- rownames(res)[which(res$padj < 0.05 & abs(res$log2FoldChange) > 1)]
+
+# داده‌های بیان برای heatmap (شکل 6)
+norm_counts <- assay(rlog(dds))
+hm_data <- norm_counts[deg_genes, ]
+
+png(filename=file.path(output_folder, "Figure_6_Heatmap_DEGs.png"), width=1000, height=900)
+pheatmap(hm_data,
+         cluster_rows=TRUE, cluster_cols=TRUE,
+         show_rownames=FALSE, main="Figure 6: Heatmap of DEGs")
+dev.off()
+
+# WGCNA (شکل 4 و 5 و 8)
+# Prepare data for WGCNA: Transpose and remove low variance genes
+datExpr <- t(norm_counts)
+gsg <- goodSamplesGenes(datExpr, verbose = 3)
+if(!gsg$allOK) {
+  datExpr <- datExpr[gsg$goodSamples, gsg$goodGenes]
+}
+
+# انتخاب soft-threshold (شکل 5)
+powers <- c(c(1:10), seq(from = 12, to=20, by=2))
+sft <- pickSoftThreshold(datExpr, powerVector = powers, verbose = 5)
+
+png(filename=file.path(output_folder, "Figure_5_SoftThreshold.png"), width=900, height=600)
+par(mfrow=c(1,2))
+plot(sft$fitIndices[,1], -sign(sft$fitIndices[,3])*sft$fitIndices[,2],
+     xlab="Soft Threshold (power)", ylab="Scale Free Topology Model Fit,signed R^2",
+     type="n", main = "Figure 5: Scale independence")
+text(sft$fitIndices[,1], -sign(sft$fitIndices[,3])*sft$fitIndices[,2],
+     labels=powers, cex=0.9, col="red")
+abline(h=0.85, col="red")
+
+plot(sft$fitIndices[,1], sft$fitIndices[,5],
+     xlab="Soft Threshold (power)", ylab="Mean Connectivity", type="n",
+     main = "Mean connectivity")
+text(sft$fitIndices[,1], sft$fitIndices[,5], labels=powers, cex=0.9, col="red")
+dev.off()
+
+softPower <- sft$powerEstimate
+if(is.na(softPower)) softPower <- 12  # اگر مقدار NA بود، 12 را انتخاب کن
+
+adjacency <- adjacency(datExpr, power = softPower, type = "unsigned")
+TOM <- TOMsimilarity(adjacency)
+dissTOM <- 1 - TOM
+geneTree <- hclust(as.dist(dissTOM), method = "average")
+
+minModuleSize <- 30
+dynamicMods <- cutreeDynamic(dendro = geneTree, distM = dissTOM,
+                             deepSplit = 2, pamRespectsDendro = FALSE,
+                             minClusterSize = minModuleSize)
+moduleColors <- labels2colors(dynamicMods)
+
+MEs <- moduleEigengenes(datExpr, colors = moduleColors)$eigengenes
+
+png(filename=file.path(output_folder, "Figure_4_GeneDendrogram.png"), width=1000, height=700)
+plotDendroAndColors(geneTree, moduleColors, "Dynamic Tree Cut",
+                    dendroLabels = FALSE, hang = 0.03,
+                    addGuide = TRUE, guideHang = 0.05,
+                    main = "Figure 4: Gene dendrogram and module colors")
+dev.off()
+
+# محاسبه میزان ارتباط ماژول‌ها با شرایط (Biofilm vs Planktonic)
+moduleTraitCor <- cor(MEs, as.numeric(factor(colData$condition)), use = "p")
+moduleTraitPvalue <- corPvalueStudent(moduleTraitCor, nrow(datExpr))
+
+# شبکه co-expression با آستانه 0.8 (شکل 8)
+threshold <- 0.8
+adjacency_bin <- adjacency
+adjacency_bin[adjacency_bin < threshold] <- 0
+adjacency_bin[adjacency_bin >= threshold] <- 1
+
+library(igraph)
+g <- graph.adjacency(adjacency_bin, mode = "undirected", diag = FALSE)
+V(g)$color <- moduleColors
+deg <- degree(g)
+V(g)$size <- deg * 2 + 5
+
+png(filename=file.path(output_folder, "Figure_8_CoexpressionNetwork.png"), width=1200, height=900)
+plot(g, vertex.label=NA, vertex.color=V(g)$color,
+     main="Figure 8: Weighted gene co-expression network")
+dev.off()
+
+# Pathway enrichment example (شکل 7)
+# (برای نمونه، از clusterProfiler برای KEGG enrichment روی DEGs استفاده می‌شود)
+# توجه: حتما از دیتابیس متناسب با S.mutans استفاده کنید یا آن را با org db جایگزین کنید
+
+# این بخش فقط قالب است، در صورت داشتن آنوتیشن اختصاصی باید اصلاح شود
+# فرض بر اینکه gene IDs آماده هستند
+gene_list <- deg_genes
+# در صورت داشتن لیست Entrez یا معادل، از آن استفاده کن
+
+png(filename=file.path(output_folder, "Figure_7_KEGG_Enrichment.png"), width=900, height=700)
+dotplot(enrichKEGG(gene = gene_list, organism = "smm", pvalueCutoff = 0.05)) + ggtitle("Figure 7: KEGG Pathway Enrichment")
+dev.off()

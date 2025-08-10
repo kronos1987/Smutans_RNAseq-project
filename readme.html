@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>README - Streptococcus mutans RNA-Seq Analysis</title>
+</head>
+<body>
+<h1>RNA-Seq Analysis of Streptococcus mutans Biofilm-Associated Genes</h1>
+
+<h2>Overview</h2>
+<p>This repository contains scripts and data for RNA-Seq analysis of <em>Streptococcus mutans</em>, focusing on differential gene expression and weighted gene co-expression network analysis (WGCNA) related to biofilm formation and carbohydrate metabolism.</p>
+
+<hr>
+
+<h2>Project Structure</h2>
+<pre>
+/
+|-- max_plot/                  # Folder containing all generated plots
+|-- counts_futurecounts.txt    # Raw gene counts file from featureCounts
+|-- sample_info.csv            # Sample metadata with conditions
+|-- data_preparation.R         # Script to load and preprocess raw counts and sample info
+|-- deseq2_analysis.R          # DESeq2 differential expression analysis script
+|-- deseq2_plots.R             # Script to generate MA-plot and heatmap of top genes
+|-- deseq2_volcano_plot.R      # Script to generate Volcano plot of DESeq2 results
+|-- wgcna_network_analysis.R  # WGCNA analysis script for module detection
+|-- plot_coexpression_networks.R # Script to plot co-expression networks of modules
+|-- plot_kegg_enrichment.R    # Script to plot KEGG pathway enrichment results
+|-- README.md                  # This README file
+</pre>
+
+<hr>
+
+<h2>Requirements</h2>
+<ul>
+<li>R (version ≥ 4.0)</li>
+<li>R packages:
+  <ul>
+    <li>DESeq2</li>
+    <li>WGCNA</li>
+    <li>igraph</li>
+    <li>pheatmap</li>
+    <li>ggplot2</li>
+    <li>RColorBrewer</li>
+  </ul>
+</li>
+</ul>
+
+<hr>
+
+<h2>Data Description</h2>
+<ul>
+<li><strong>counts_futurecounts.txt</strong>: Gene count matrix obtained from featureCounts; genes in rows, samples in columns.</li>
+<li><strong>sample_info.csv</strong>: Metadata describing each sample, including conditions (e.g., Healthy, Disease).</li>
+</ul>
+
+<hr>
+
+<h2>Usage Instructions</h2>
+<ol>
+<li><strong>Data Preparation</strong><br>
+<pre>source("data_preparation.R")</pre></li>
+<li><strong>Differential Expression Analysis (DESeq2)</strong><br>
+<pre>source("deseq2_analysis.R")</pre></li>
+<li><strong>Plot DESeq2 Results</strong><br>
+<pre>source("deseq2_plots.R")<br>source("deseq2_volcano_plot.R")</pre></li>
+<li><strong>WGCNA Network Analysis</strong><br>
+<pre>source("wgcna_network_analysis.R")</pre></li>
+<li><strong>Plot Co-expression Networks</strong><br>
+<pre>source("plot_coexpression_networks.R")</pre></li>
+<li><strong>Plot KEGG Pathway Enrichment</strong><br>
+<pre>source("plot_kegg_enrichment.R")</pre></li>
+</ol>
+
+<hr>
+
+<h2>Output</h2>
+<ul>
+<li>All plots are saved in the <code>max_plot/</code> folder with clear filenames.</li>
+<li>DESeq2 results CSV files are also saved in <code>max_plot/</code>.</li>
+</ul>
+
+<hr>
+
+<h2>Notes</h2>
+<ul>
+<li>Make sure that the row names in <code>sample_info.csv</code> exactly match the sample column names in the counts file after preprocessing.</li>
+<li>Adjust <code>softPower</code> and other WGCNA parameters in the script if needed.</li>
+<li>Modify paths in scripts to match your local setup.</li>
+</ul>
+
+<hr>
+
+<h2>Environment Setup (Ubuntu)</h2>
+<p>To run FastQC and fastp for preprocessing raw FASTQ files, use:</p>
+<pre>
+sudo apt update
+sudo apt install fastqc fastp
+fastqc your_sample.fastq.gz
+fastp -i input_R1.fastq.gz -I input_R2.fastq.gz -o output_R1_trimmed.fastq.gz -O output_R2_trimmed.fastq.gz -h report.html -j report.json
+</pre>
+
+<hr>
+
+<h2>Contact</h2>
+<p>For questions or collaborations, please contact:<br>
+<strong>Mohsen Kazemi Hasanvand</strong><br>
+Email: mohsenkazemih@gmail.com</p>
+
+</body>
+</html>
